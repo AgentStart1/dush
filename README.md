@@ -1,6 +1,7 @@
 dush 是 Android 和 Desktop/JVM Agent 聊天应用，使用 Kotlin Multiplatform 共享业务组件。Android 另支持通知、聊天气泡和手环语音。iOS/Web 尚未启用。
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for Android build isolation and Room schema ownership.
+- Android：从源码构建并安装 APK，参见[开发指南中的 Android 构建](DEVELOPMENT.md#android-应用-id)。
+- 桌面：参见下方[桌面端](#桌面端)的启动与配置说明。
 
 ### 推理服务连接
 
@@ -48,7 +49,7 @@ dush 不再下载、导入、加载或删除本地语言模型文件。升级保
 
 运行 `./gradlew :desktopApp:run`（Windows 使用 `./gradlew.bat`），在 **连接 → 添加连接** 配置并测试 HTTP 推理服务，然后配置 Agent、新建聊天。桌面支持 OpenRouter、OpenAI、OpenAICompatible 和 LlmdHttp；LlmdAndroid、通知、气泡和手环属于 Android 功能。
 
-Intel macOS 当前仍需额外提供匹配的 SQLite 原生运行库，常规运行包尚未完成支持；具体要求见开发文档。
+Intel macOS 当前仍需额外提供匹配的 SQLite 原生运行库，常规运行包尚未完成支持；具体要求见[桌面开发说明](DEVELOPMENT.md#桌面jvm-工作区)。
 
 本机 llmd 默认地址为 `http://127.0.0.1:11435/v1`，模型需要先在 llmd 中导入并启用。dush 不直接管理语言模型文件。
 
@@ -56,7 +57,7 @@ Intel macOS 当前仍需额外提供匹配的 SQLite 原生运行库，常规运
 
 未发送的消息草稿在本次运行期间按会话保留，切换页面或会话不会清空；发送成功后清除。退出应用后不保留未发送草稿。
 
-桌面聊天首次加载最近 50 条消息，向上浏览时分批加载更早的历史。停留在底部时通过反向列表的哨兵自然跟随最新回复；向上滚动后不主动滚动或补偿偏移。
+桌面聊天首次加载最近 50 条消息，向上浏览时分批加载更早的历史。停留在底部时，列表会跟随最新回复；向上浏览时不会自动跳到底部。
 
 桌面 API key 保存在 Windows Credential Manager、macOS Keychain 或 Linux 系统钥匙串中；Linux 需要可用且已解锁的 Secret Service / KWallet。系统凭据存储不可用时会提示操作失败，不会改用明文保存。钥匙串的保护范围由操作系统和当前登录用户决定。
 
