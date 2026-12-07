@@ -16,7 +16,7 @@ Compose UI 改动运行截图验证：
 ./gradlew :androidApp:validateDebugScreenshotTest
 ```
 
-功能改动运行相关 Appium 测试。先启动装有 UiAutomator2 驱动的 Appium 服务，并准备 Android 设备。使用共享设备前取得租约。测试任务会安装 debug APK，部分测试会清除应用数据。
+功能改动运行相关 Appium 测试。先启动装有 UiAutomator2 驱动的 Appium 服务，并准备 Android 设备。为本次测试指定设备，同一设备上的测试串行执行。测试任务会安装 debug APK，部分测试会清除应用数据。
 
 ```sh
 ./gradlew :appiumTests:test
@@ -41,7 +41,7 @@ Android MediaCodec 解码原始 Opus；Vosk 使用解码器实际的 PCM 采样�
 ./gradlew :appiumTests:test --tests '*PeripheralsTest'
 ```
 
-设备操作前取得共享设备租约。Appium 测试会清除 debug 应用数据，应在配置真实凭据和模型之前运行。可选的真实解码器测试需要在 debug 应用的 `no_backup/band-speech/` 放置已解压的 `vosk-model-small-cn-0.22` 文件夹，并在 `cache/band-test-opus.bin` 放置获准使用、带长度前缀的 codec-1 Opus 录音，再运行 `:androidApp:connectedDebugAndroidTest`。缺少这些私有夹具时语音测试跳过。自动检查后，使用实体手环手动验证实时中间文本、最终消息路由、回复和解绑。
+Appium 测试会清除 debug 应用数据，应在配置真实凭据和模型之前运行。可选的真实解码器测试需要在 debug 应用的 `no_backup/band-speech/` 放置已解压的 `vosk-model-small-cn-0.22` 文件夹，并在 `cache/band-test-opus.bin` 放置获准使用、带长度前缀的 codec-1 Opus 录音，再运行 `:androidApp:connectedDebugAndroidTest`。缺少这些私有夹具时语音测试跳过。自动检查后，使用实体手环手动验证实时中间文本、最终消息路由、回复和解绑。
 
 ### 手环回复与外设连接
 
@@ -131,7 +131,7 @@ WorkManager、前台通知、完成通知、气泡和手环路由仍属于 Andro
 ./gradlew :appiumTests:test --tests '*ConnectionsScreenTest' --tests '*NavigationTest'
 ```
 
-安装或操作设备的命令执行前，取得共享 Android 设备租约。JVM 测试覆盖真实 Room 持久化与迁移、编辑器 Host、运行器失败和取消，以及 Koog HTTP 契约。Android 设备测试覆盖 Binder 契约、断开和取消路径、加密凭据及外设上下文隔离。Android 手动冒烟流程保留已有应用数据，验证连接测试／保存／重启、通过 ReplyWorker 的真实 llmd 聊天及取消。完整 Appium 套件会清除 debug 数据；未选择隔离包时，不要针对已配置的安装运行。可选 `realOpenRouterStreaming` 测试仅在测试进程中有 `DUSH_RUN_OPENROUTER_TEST=1` 和 `OPENROUTER_API_KEY` 时运行；它向 `openai/gpt-4.1-nano` 发送合成提示词，断言输出非空，不打印密钥或响应。不要以 Gradle 属性或参数传入凭据。
+JVM 测试覆盖真实 Room 持久化与迁移、编辑器 Host、运行器失败和取消，以及 Koog HTTP 契约。Android 设备测试覆盖 Binder 契约、断开和取消路径、加密凭据及外设上下文隔离。Android 手动冒烟流程保留已有应用数据，验证连接测试／保存／重启、通过 ReplyWorker 的真实 llmd 聊天及取消。完整 Appium 套件会清除 debug 数据；未选择隔离包时，不要针对已配置的安装运行。可选 `realOpenRouterStreaming` 测试仅在测试进程中有 `DUSH_RUN_OPENROUTER_TEST=1` 和 `OPENROUTER_API_KEY` 时运行；它向 `openai/gpt-4.1-nano` 发送合成提示词，断言输出非空，不打印密钥或响应。不要以 Gradle 属性或参数传入凭据。
 
 可选的真实 llmd HTTP 测试需在 `:shared:jvmTest` 前设置 `DUSH_TEST_LLMD_URL`（包含 `/v1`），并将 `DUSH_TEST_LLMD_MODEL` 设为已安装模型的精确 ID。真实 Android llmd 验证需要已安装服务、已导入模型、服务启用且 Ready，以及用户批准 dush 包名／签名。已分别检查 llmd 授权页 Cancel（仍拒绝访问）和 Allow（聊天成功）。手动 dush 流程还验证 ReplyWorker 聊天、取消及取消后的新回复。
 
