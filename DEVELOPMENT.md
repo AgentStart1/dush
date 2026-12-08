@@ -1,5 +1,29 @@
 # 开发
 
+在仓库根目录使用 Gradle Wrapper。Gradle daemon 使用 JDK 21。以下命令以 sh 为例，Windows 使用对应的 `.\gradlew.bat`。构建 Android 需要 Android SDK，所需平台版本见[版本目录](gradle/libs.versions.toml)的 `android-compileSdk`。
+
+- [Android 构建与应用 ID](#android-应用-id)
+- [Android 界面与功能验证](#android-界面与功能验证)
+- [Room schema 归属](#room-schema-归属)
+- [Android 手环语音](#android-手环语音)和[外设健康数据](#外设健康数据)
+- [推理服务架构](#推理服务架构)与[桌面／JVM 工作区](#桌面jvm-工作区)
+
+## Android 界面与功能验证
+
+Compose UI 改动运行截图验证：
+
+```sh
+./gradlew :androidApp:validateDebugScreenshotTest
+```
+
+功能改动运行相关 Appium 测试。先启动装有 UiAutomator2 驱动的 Appium 服务，并准备 Android 设备。为本次测试指定设备，同一设备上的测试串行执行。测试任务会安装 debug APK，部分测试会清除应用数据。
+
+```sh
+./gradlew :appiumTests:test
+```
+
+可用 `--tests` 选择相关测试类。Android CI 通过 `-PappiumTags=critical` 运行标记为 `critical` 的用例。
+
 ## Android 手环语音
 
 `androidApp/.../agent/band` 管理 Android 专用 BLE 适配器、各连接的协议状态、安全外设注册表、本地语音模型和前台服务。UI 操作通过 `PeripheralHost` 执行；识别、解码、磁盘和加密工作不占用 UI 线程。对话与消息存储继续使用已有共享 Room schema，本功能不改变它。
@@ -17,7 +41,19 @@ Android MediaCodec 解码原始 Opus；Vosk 使用解码器实际的 PCM 采样�
 ./gradlew :appiumTests:test --tests '*PeripheralsTest'
 ```
 
-设备操作前取得共享设备租约。Appium 测试会清除 debug 应用数据，应在配置真实凭据和模型之前运行。可选的真实解码器测试需要在 debug 应用的 `no_backup/band-speech/` 放置已解压的 `vosk-model-small-cn-0.22` 文件夹，并在 `cache/band-test-opus.bin` 放置获准使用、带长度前缀的 codec-1 Opus 录音，再运行 `:androidApp:connectedDebugAndroidTest`。缺少这些私有夹具时语音测试跳过。自动检查后，使用实体手环手动验证实时中间文本、最终消息路由、回复和解绑。
+Appium 测试会清除 debug 应用数据，应在配置真实凭据和模型之前运行。可选的真实解码器测试需要在 debug 应用的 `no_backup/band-speech/` 放置已解压的 `vosk-model-small-cn-0.22` 文件夹，并在 `cache/band-test-opus.bin` 放置获准使用、带长度前缀的 codec-1 Opus 录音，再运行 `:androidApp:connectedDebugAndroidTest`。缺少这些私有夹具时语音测试跳过。自动检查后，使用实体手环手动验证实时中间文本、最终消息路由、回复和解绑。
+
+### 手环回复与外设连接
+
+手环回复通过 ReplyWorker 观察当前 worker 的 Streaming 消息，合并积压的累计文本；取消并等待观察任务结束后发送最终快照。BandConnection 在同一会话中用 BandReplyStream 对前 300 个 Unicode 字符执行 600ms trailing debounce，最终快照绕过等待立即发送，不分页。会话 ID 隔离迟到回复；解绑和重连销毁当前显示状态。不会自动修改 Agent 系统提示词。命令 09 使用字符限额，ASR 命令 07 保留原字节限额。
+
+首次绑定研究：对当前手环仅发送认证模块 0x82 的能力查询 00，响应 `10 00 01 01 02 00 00`，按官方解析为 version=1、apiLevel=2、allowLocalBinding=0。官方 AuthModule2/w6 首次绑定路径调用云端签名并在手环校验后建立 ECDH 认证密钥。现阶段不提供纯本地首次绑定；研究不应对已有设备发送 startLocalBinding/startCloudBinding/verifySignature 或解绑、重置命令。已有密钥的认证与首次绑定必须分开处理。
+
+外设中心：`PeripheralStore` 将外设注册和可选的 thread 关联分开。沿用 `band-connections.enc` 和原 Keystore alias，读取旧 JSON 时为缺失的名称/连接开关提供默认值，保留原记录 ID、地址、密钥和 thread。解除对话绑定只清空 thread，不删除注册。服务按 ID 协调每个连接的生命周期，添加或修改其他外设不会中断现有连接；改名不改变连接身份，绑定变化会取消旧语音会话。未下载 ASR 模型也可连接读取设备信息。
+
+设备详情通过已认证 GATT 连接串行读取 Huami 电量信息和标准 Device Information 特征；刷新请求交给连接所有者执行。`PeripheralHost` 使用应用注入的后台串行 dispatcher，UI 只渲染不可变状态并处理权限、文件选择和导航。首次添加仅接受当前支持的小米手环 6 NFC 地址与已有密钥，不触发厂商配对。Gadgetbridge 仅用作协议核对资料，未引入其应用源码或声明其他型号已受支持。
+
+`PeripheralStoreDeviceTest` 使用独立缓存目录覆盖旧配置迁移、加密持久化、解绑保留凭据、重复地址和移除；`PeripheralsTest` 覆盖页面操作，保留实际设备数据并只操作离线虚拟外设。
 
 ## Android 应用 ID
 
@@ -29,9 +65,9 @@ Android MediaCodec 解码原始 Opus；Vosk 使用解码器实际的 PCM 采样�
 
 三个构建可同时安装。Android 为每个应用 ID 分配独立数据目录，包括 Room 数据库、语音模型文件和偏好设置。namespace 与 Kotlin 包名保持 `com.storyteller_f.dush`。
 
-通过 `./gradlew :androidApp:assembleDebug`、`:androidApp:assembleRelease` 或 `:androidApp:assembleAlpha` 构建。Windows 使用 `./gradlew.bat`。
+通过 `./gradlew :androidApp:assembleDebug`、`:androidApp:assembleRelease` 或 `:androidApp:assembleAlpha` 构建。连接已启用 USB 调试的 Android 设备或启动模拟器后，运行 `./gradlew :androidApp:installDebug` 安装调试版。
 
-EasyLauncher 为 debug 启动图标添加蓝色 `DEBUG` 飘带，为 alpha 图标添加橙色 `ALPHA` 飘带，包括圆形图标。Release 图标没有飘带。Alpha 使用 `-alpha` 版本名后缀；若提供 release 签名配置，则使用该配置。CI 在 main 分支推送时构建 alpha，标签触发时构建 release。
+EasyLauncher 为 debug 启动图标添加蓝色 `DEBUG` 飘带，为 alpha 图标添加橙色 `ALPHA` 飘带，包括圆形图标。Release 图标没有飘带。Alpha 使用 `-alpha` 版本名后缀；若提供 release 签名配置，则使用该配置。CI 在 main 分支推送时构建 alpha。发布 GitHub Release 时，CI 构建 release，并将 APK 上传到该 Release。
 
 Alpha 取代原 daily 构建类型，以 `.alpha` 代替 `.daily`。已安装的 daily 构建保留自己的数据，alpha 不自动迁移。
 
@@ -41,7 +77,7 @@ Appium 测试任务安装 debug，默认目标为 `com.storyteller_f.dush.debug`
 
 ## Room schema 归属
 
-`AgentDatabase` 及其实体、DAO 和迁移属于 `shared/commonMain`。Android 与 JVM KSP 任务统一使用 `shared/schemas` 作为权威 schema 历史。所有版本化 JSON 文件都保留在这里；版本 1、2、3，以及已有 `MIGRATION_1_2` / `MIGRATION_2_3` 迁移链保持不变。
+`AgentDatabase` 及其实体、DAO 和迁移属于 `shared/commonMain`。Android 与 JVM KSP 任务统一使用 `shared/schemas` 作为权威 schema 历史。版本 1–4 的 JSON 文件都保留在这里，迁移链覆盖 1→2→3→4。第 4 版的变更见[推理服务架构](#推理服务架构)。
 
 针对 [issue #18](https://github.com/storytellerF/dush/issues/18)，已评估按应用构建类型拆分 schema，并有意不配置：
 
@@ -57,19 +93,6 @@ Appium 测试任务安装 debug，默认目标为 `com.storyteller_f.dush.debug`
 ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:assembleAlpha
 ```
 
-对话设置中的 Agent 选择由 `ThreadAgentSettingsHost` 协调，观察对话、Agent 和推理连接列表。通过 DAO 定向更新现有 `agentId` 字段，避免覆盖同时更新的标题或气泡设置；不改变数据库结构。手环在每次提交识别结果时读取当前对话的 Agent。
-
-手环回复通过 ReplyWorker 观察当前 worker 的 Streaming 消息，合并积压的累计文本；取消并等待观察任务结束后发送最终快照。BandConnection 在同一会话中用 BandReplyStream 对前 300 个 Unicode 字符执行 600ms trailing debounce，最终快照绕过等待立即发送，不分页。会话 ID 隔离迟到回复；解绑和重连销毁当前显示状态。不会自动修改 Agent 系统提示词。命令 09 使用字符限额，ASR 命令 07 保留原字节限额。
-
-首次绑定研究：对当前手环仅发送认证模块 0x82 的能力查询 00，响应 `10 00 01 01 02 00 00`，按官方解析为 version=1、apiLevel=2、allowLocalBinding=0。官方 AuthModule2/w6 首次绑定路径调用云端签名并在手环校验后建立 ECDH 认证密钥。现阶段不提供纯本地首次绑定；研究不应对已有设备发送 startLocalBinding/startCloudBinding/verifySignature 或解绑、重置命令。已有密钥的认证与首次绑定必须分开处理。
-
-外设中心：`PeripheralStore` 将外设注册和可选的 thread 关联分开。沿用 `band-connections.enc` 和原 Keystore alias，读取旧 JSON 时为缺失的名称/连接开关提供默认值，保留原记录 ID、地址、密钥和 thread。解除对话绑定只清空 thread，不删除注册。服务按 ID 协调每个连接的生命周期，添加或修改其他外设不会中断现有连接；改名不改变连接身份，绑定变化会取消旧语音会话。未下载 ASR 模型也可连接读取设备信息。
-
-设备详情通过已认证 GATT 连接串行读取 Huami 电量信息和标准 Device Information 特征；刷新请求交给连接所有者执行。`PeripheralHost` 使用应用注入的后台串行 dispatcher，UI 只渲染不可变状态并处理权限、文件选择和导航。首次添加仅接受当前支持的小米手环 6 NFC 地址与已有密钥，不触发厂商配对。Gadgetbridge 仅用作协议核对资料，未引入其应用源码或声明其他型号已受支持。
-
-`PeripheralStoreDeviceTest` 使用独立缓存目录覆盖旧配置迁移、加密持久化、解绑保留凭据、重复地址和移除；`PeripheralsTest` 覆盖页面操作，保留实际设备数据并只操作离线虚拟外设。
-
-
 ## 外设健康数据
 
 `BandHealthConnection` 共享现有连接管理者的事件循环。步数使用 Huami 特征 7，心率通知使用标准 Heart Rate Measurement 特征，单次测量使用手动控制命令。活动历史使用特征 4/5（类型 01 和 02）、带计数器校验且有界的传输，以及包含时区的手环起始时间戳。不发送活动确认或删除命令 03，因此可重复读取。历史解析器和协议选择已与 Gadgetbridge 的 Huami 获取实现核对；没有引入 Gadgetbridge 应用源码或库依赖。
@@ -83,6 +106,8 @@ Appium 测试任务安装 debug，默认目标为 `com.storyteller_f.dush.debug`
 测试：协议计数器、畸形或截断数据、心率哨兵值、跨午夜和夏令时的睡眠汇总，以及跨对话隔离均有单元测试。`PeripheralHealthStoreDeviceTest` 覆盖加密、保留策略、重复同步和已删除设备竞态。`PeripheralHealthRuntimeDeviceTest` 验证健康上下文到达模型适配器且不修改已保存的 Agent 提示词。`PeripheralHealthTest` 针对已添加的实体外设运行非破坏性的同步与 UI 测试。
 
 ## 推理服务架构
+
+对话设置中的 Agent 选择由 `ThreadAgentSettingsHost` 协调，观察对话、Agent 和推理连接列表。通过 DAO 定向更新现有 `agentId` 字段，避免覆盖同时更新的标题或气泡设置；不改变数据库结构。手环在每次提交识别结果时读取当前对话的 Agent。
 
 `shared/commonMain` 管理 `ConnectionRepository`、`AgentRepository`、`ChatRepository`、`ConnectionHost`、`InferenceRuntime`、`KoogInferenceRuntime` 和 `KoogAgentRunner`。UUID 与时间使用 Kotlin 公共 API。Koog 1.3 提供方客户端和显式注入的 Ktor 传输遵循 summer 的集成方式，不打包完整 agent 包或 LiteRT 运行时。OpenAI 兼容 HTTP（含桌面 llmd）使用 Chat Completions SSE。每次收集自行管理并关闭客户端和传输。提供方错误映射为安全消息，不保留响应正文、URL、凭据或异常原因。绝不为这些客户端启用 HTTP 正文或请求头日志。
 
@@ -106,7 +131,7 @@ WorkManager、前台通知、完成通知、气泡和手环路由仍属于 Andro
 ./gradlew :appiumTests:test --tests '*ConnectionsScreenTest' --tests '*NavigationTest'
 ```
 
-安装或操作设备的命令执行前，取得共享 Android 设备租约。JVM 测试覆盖真实 Room 持久化与迁移、编辑器 Host、运行器失败和取消，以及 Koog HTTP 契约。Android 设备测试覆盖 Binder 契约、断开和取消路径、加密凭据及外设上下文隔离。Android 手动冒烟流程保留已有应用数据，验证连接测试／保存／重启、通过 ReplyWorker 的真实 llmd 聊天及取消。完整 Appium 套件会清除 debug 数据；未选择隔离包时，不要针对已配置的安装运行。可选 `realOpenRouterStreaming` 测试仅在测试进程中有 `DUSH_RUN_OPENROUTER_TEST=1` 和 `OPENROUTER_API_KEY` 时运行；它向 `openai/gpt-4.1-nano` 发送合成提示词，断言输出非空，不打印密钥或响应。不要以 Gradle 属性或参数传入凭据。
+JVM 测试覆盖真实 Room 持久化与迁移、编辑器 Host、运行器失败和取消，以及 Koog HTTP 契约。Android 设备测试覆盖 Binder 契约、断开和取消路径、加密凭据及外设上下文隔离。Android 手动冒烟流程保留已有应用数据，验证连接测试／保存／重启、通过 ReplyWorker 的真实 llmd 聊天及取消。完整 Appium 套件会清除 debug 数据；未选择隔离包时，不要针对已配置的安装运行。可选 `realOpenRouterStreaming` 测试仅在测试进程中有 `DUSH_RUN_OPENROUTER_TEST=1` 和 `OPENROUTER_API_KEY` 时运行；它向 `openai/gpt-4.1-nano` 发送合成提示词，断言输出非空，不打印密钥或响应。不要以 Gradle 属性或参数传入凭据。
 
 可选的真实 llmd HTTP 测试需在 `:shared:jvmTest` 前设置 `DUSH_TEST_LLMD_URL`（包含 `/v1`），并将 `DUSH_TEST_LLMD_MODEL` 设为已安装模型的精确 ID。真实 Android llmd 验证需要已安装服务、已导入模型、服务启用且 Ready，以及用户批准 dush 包名／签名。已分别检查 llmd 授权页 Cancel（仍拒绝访问）和 Allow（聊天成功）。手动 dush 流程还验证 ReplyWorker 聊天、取消及取消后的新回复。
 
