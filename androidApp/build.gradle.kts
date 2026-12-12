@@ -60,7 +60,12 @@ android {
     buildFeatures { aidl = true }
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
     namespace = "com.storyteller_f.dush"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        val (major, minor) = libs.versions.android.compileSdk.get().split('.')
+        version = release(major.toInt()) {
+            minorApiLevel = minor.toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.storyteller_f.dush"

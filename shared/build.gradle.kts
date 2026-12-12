@@ -39,7 +39,12 @@ kotlin {
     
     android {
        namespace = "com.storyteller_f.dush.shared"
-       compileSdk = libs.versions.android.compileSdk.get().toInt()
+       compileSdk {
+           val (major, minor) = libs.versions.android.compileSdk.get().split('.')
+           version = release(major.toInt()) {
+               minorApiLevel = minor.toInt()
+           }
+       }
        minSdk = libs.versions.android.minSdk.get().toInt()
     
        compilerOptions {
