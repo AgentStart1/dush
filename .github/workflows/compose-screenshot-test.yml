@@ -22,6 +22,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: gradle
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
       - name: Validate Compose Screenshots
         run: ./gradlew :androidApp:validateDebugScreenshotTest
