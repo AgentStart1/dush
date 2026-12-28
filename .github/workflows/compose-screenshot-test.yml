@@ -1,13 +1,10 @@
 name: Compose Screenshot Test
 
 on:
+  push:
+    branches: [main]
   pull_request:
-    paths:
-      - 'androidApp/src/main/**/*.kt'
-      - 'androidApp/src/main/**/*.xml'
-      - 'shared/src/commonMain/**/*.kt'
-      - 'shared/src/androidMain/**/*.kt'
-      - 'androidApp/src/screenshotTest/**'
+    branches: [main]
 
 jobs:
   screenshot-test:
